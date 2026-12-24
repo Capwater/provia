@@ -1,7 +1,6 @@
 package com.provia.browser.adblock
 
 import android.content.Context
-import android.net.Uri
 import com.provia.browser.data.FilterSubscription
 import com.provia.browser.data.Prefs
 import kotlinx.coroutines.Dispatchers
@@ -9,6 +8,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 class AdblockEngine(
@@ -24,6 +24,13 @@ class AdblockEngine(
         .readTimeout(25, TimeUnit.SECONDS)
         .build()
 
+    // In-memory hot-path caches so shouldInterceptRequest NEVER hits SharedPreferences
+    @Volatile
+    private var cachedEnabled: Boolean = prefs.adblockEnabled
+
+    @Volatile
+    private var cachedWhitelist: Set<String> = normalizeWhitelist(prefs.whitelist)
+
     @Volatile
     var ruleCount: Int = 0
         private set
@@ -35,17 +42,41 @@ class AdblockEngine(
     val isNativeAvailable: Boolean
         get() = AdblockNative.isLoaded
 
-    fun isWhitelisted(url: String?): Boolean {
-        val host = url?.let { runCatching { Uri.parse(it).host?.lowercase() }.getOrNull() } ?: return false
-        return prefs.whitelist.any { w ->
-            val clean = w.trim().lowercase()
-            clean.isNotEmpty() && (host == clean || host.endsWith(".$clean"))
+    fun syncCacheFromPrefs() {
+        cachedEnabled = prefs.adblockEnabled
+        cachedWhitelist = normalizeWhitelist(prefs.whitelist)
+    }
+
+    private fun normalizeWhitelist(raw: Set<String>): Set<String> =
+        raw.map { it.trim().lowercase(Locale.US) }.filter { it.isNotEmpty() }.toSet()
+
+    /** Allocation-light host extraction avoiding Uri.parse overhead on every sub-request. */
+    fun fastHost(url: String?): String? {
+        if (url.isNullOrEmpty()) return null
+        val schemeEnd = url.indexOf("://")
+        val start = if (schemeEnd >= 0) schemeEnd + 3 else 0
+        var end = url.length
+        for (i in start until url.length) {
+            val c = url[i]
+            if (c == '/' || c == '?' || c == '#' || c == ':') {
+                end = i
+                break
+            }
         }
+        if (end <= start) return null
+        return url.substring(start, end).lowercase(Locale.US)
+    }
+
+    fun isWhitelisted(url: String?): Boolean {
+        val wl = cachedWhitelist
+        if (wl.isEmpty()) return false
+        val host = fastHost(url) ?: return false
+        return wl.any { w -> host == w || host.endsWith(".$w") }
     }
 
     fun toggleWhitelist(host: String): Boolean {
-        val h = host.lowercase()
-        val set = prefs.whitelist.toMutableSet()
+        val h = host.trim().lowercase(Locale.US)
+        val set = cachedWhitelist.toMutableSet()
         val nowEnabled = if (set.contains(h)) {
             set.remove(h)
             true
@@ -53,11 +84,13 @@ class AdblockEngine(
             set.add(h)
             false
         }
+        cachedWhitelist = set
         prefs.whitelist = set
         return nowEnabled
     }
 
     fun loadFromCacheOrBuiltin() {
+        syncCacheFromPrefs()
         if (!AdblockNative.isLoaded) {
             lastStatus = "未检测到 libadblock_jni.so（请通过 GitHub Actions 编译完整包）"
             return
@@ -65,7 +98,10 @@ class AdblockEngine(
         if (cacheFile.exists() && cacheFile.length() > 0) {
             val bytes = runCatching { cacheFile.readBytes() }.getOrNull()
             if (bytes != null && AdblockNative.nativeDeserialize(bytes)) {
-                ruleCount = prefs.customRules.lines().count { it.isNotBlank() } + countCachedLines()
+                ruleCount = prefs.customRules.lines().count {
+                    val t = it.trim()
+                    t.isNotEmpty() && !t.startsWith("!")
+                } + countCachedLines()
                 lastStatus = "已从二进制缓存加载（约 $ruleCount 条规则）"
                 return
             }
@@ -79,7 +115,10 @@ class AdblockEngine(
             if (f.isFile) {
                 runCatching {
                     f.bufferedReader().useLines { lines ->
-                        total += lines.count { it.isNotBlank() && !it.startsWith("!") }
+                        total += lines.count {
+                            val t = it.trim()
+                            t.isNotEmpty() && !t.startsWith("!")
+                        }
                     }
                 }
             }
@@ -105,6 +144,7 @@ class AdblockEngine(
             }
         }
         prefs.saveSubscriptions(subs)
+        syncCacheFromPrefs()
         val compiled = rebuildFromLocalFiles()
         val msg = "订阅更新完成：成功 $okCount，失败 $failCount，编译规则 $compiled 条"
         lastStatus = msg
@@ -112,6 +152,7 @@ class AdblockEngine(
     }
 
     fun rebuildFromLocalFiles(): Int {
+        syncCacheFromPrefs()
         if (!AdblockNative.isLoaded) return 0
         val sb = StringBuilder()
         prefs.getSubscriptions().filter { it.enabled }.forEach { sub ->
@@ -123,7 +164,7 @@ class AdblockEngine(
         if (prefs.customRules.isNotBlank()) {
             sb.append(prefs.customRules).append('\n')
         }
-        // Minimal builtin fallback so engine is active before first online sync
+        // Builtin uBO-syntax baseline active before first online subscription sync
         if (sb.isBlank()) {
             sb.append(BUILTIN_MINIMAL_RULES).append('\n')
         }
@@ -136,21 +177,36 @@ class AdblockEngine(
         return count
     }
 
-    fun shouldBlock(url: String, sourceUrl: String, requestType: String): Boolean {
-        if (!prefs.adblockEnabled || !AdblockNative.isLoaded) return false
+    fun shouldBlock(
+        url: String,
+        sourceUrl: String,
+        requestType: String,
+        method: String = "GET"
+    ): Boolean {
+        if (!cachedEnabled || !AdblockNative.isLoaded) return false
         if (isWhitelisted(sourceUrl)) return false
         return try {
-            AdblockNative.nativeShouldBlock(url, sourceUrl, requestType)
+            AdblockNative.nativeShouldBlock(url, sourceUrl, requestType, method)
         } catch (_: Exception) {
             false
         }
     }
 
     fun getCosmeticCss(pageUrl: String): String {
-        if (!prefs.adblockEnabled || !AdblockNative.isLoaded) return ""
+        if (!cachedEnabled || !AdblockNative.isLoaded) return ""
         if (isWhitelisted(pageUrl)) return ""
         return try {
             AdblockNative.nativeGetCosmeticCss(pageUrl)
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    fun getCosmeticScript(pageUrl: String): String {
+        if (!cachedEnabled || !AdblockNative.isLoaded) return ""
+        if (isWhitelisted(pageUrl)) return ""
+        return try {
+            AdblockNative.nativeGetCosmeticScript(pageUrl)
         } catch (_: Exception) {
             ""
         }
@@ -173,6 +229,7 @@ class AdblockEngine(
 
     companion object {
         private const val BUILTIN_MINIMAL_RULES = """
+! Provia builtin baseline (uBlock Origin / ABP syntax)
 ||doubleclick.net^
 ||googlesyndication.com^
 ||googleadservices.com^
@@ -180,8 +237,10 @@ class AdblockEngine(
 ||hm.baidu.com^
 ||pos.baidu.com^
 ||cpro.baidu.com^
+||zz.bdstatic.com^$third-party
 ##.ad-banner
 ##.ads-box
+##div[id^="google_ads"]
 """
     }
 }

@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicInteger
 
 data class BookmarkEntry(val id: Long, val title: String, val url: String, val createdAt: Long)
 data class HistoryEntry(val id: Long, val title: String, val url: String, val visitedAt: Long)
@@ -13,6 +14,14 @@ data class ShortcutEntry(val id: Long, val title: String, val url: String, val s
 data class DownloadRecord(val id: Long, val title: String, val url: String, val dmId: Long, val createdAt: Long)
 
 class ProviaDb(context: Context) : SQLiteOpenHelper(context, "provia.db", null, 1) {
+
+    private val historyInsertCount = AtomicInteger(0)
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        // WAL mode eliminates read/write stalls during concurrent browsing
+        db.enableWriteAheadLogging()
+    }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -115,9 +124,12 @@ class ProviaDb(context: Context) : SQLiteOpenHelper(context, "provia.db", null, 
             put("visited_at", System.currentTimeMillis())
         }
         writableDatabase.insert("history", null, cv)
-        writableDatabase.execSQL(
-            "DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY visited_at DESC LIMIT 500)"
-        )
+        // Prune only once every 50 visits instead of scanning the full table on every page load
+        if (historyInsertCount.incrementAndGet() % 50 == 0) {
+            writableDatabase.execSQL(
+                "DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY visited_at DESC LIMIT 500)"
+            )
+        }
     }
 
     fun clearHistory() {

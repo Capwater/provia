@@ -110,7 +110,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:paddingBottom="6dp"
-                android:text="手写规则（ABP / EasyList 语法，每行一条）"
+                android:text="我的过滤器（uBlock Origin 语法，每行一条）"
                 android:textColor="@color/pv_accent"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -118,11 +118,11 @@
             <EditText
                 android:id="@+id/etCustomRules"
                 android:layout_width="match_parent"
-                android:layout_height="120dp"
+                android:layout_height="140dp"
                 android:background="@drawable/bg_card_surface"
                 android:fontFamily="monospace"
                 android:gravity="top|start"
-                android:hint="例如:\n||ads.example.com^\nexample.com##.ad-banner"
+                android:hint="! 以感叹号开头为注释\n||ads.example.com^$third-party\n@@||example.com/ok.js$script\nexample.com##.ad-banner\nexample.com#@#.keep-this\nexample.com##+js(abort-on-property-read, ads)"
                 android:padding="10dp"
                 android:textColor="@color/pv_text"
                 android:textColorHint="@color/pv_muted"

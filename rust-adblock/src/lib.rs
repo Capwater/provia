@@ -9,6 +9,9 @@ use once_cell::sync::Lazy;
 
 static ENGINE: Lazy<RwLock<Engine>> = Lazy::new(|| RwLock::new(Engine::default()));
 
+/// Max CSS hide selectors injected per page to avoid Blink layout jank.
+const MAX_HIDE_SELECTORS: usize = 2000;
+
 fn read_string(env: &mut JNIEnv, s: &JString) -> Option<String> {
     env.get_string(s).ok().map(|js| js.into())
 }
@@ -19,8 +22,8 @@ fn empty_jstring(env: &mut JNIEnv) -> jstring {
         .unwrap_or(std::ptr::null_mut())
 }
 
-/// Compile filter lists (newline-separated ABP/uBO rules) into the active engine.
-/// Returns the approximate number of non-comment rules loaded.
+/// Compile filter lists (ABP / uBlock Origin syntax) into a new engine
+/// *outside* the write lock, then swap atomically to avoid blocking requests.
 #[no_mangle]
 pub extern "system" fn Java_com_provia_browser_adblock_AdblockNative_nativeLoadRules(
     mut env: JNIEnv,
@@ -62,7 +65,7 @@ pub extern "system" fn Java_com_provia_browser_adblock_AdblockNative_nativeSeria
     }
 }
 
-/// Restore the compiled engine from previously serialized binary bytes.
+/// Restore the compiled engine outside the write lock, then swap in instantly.
 #[no_mangle]
 pub extern "system" fn Java_com_provia_browser_adblock_AdblockNative_nativeDeserialize(
     env: JNIEnv,
@@ -82,7 +85,7 @@ pub extern "system" fn Java_com_provia_browser_adblock_AdblockNative_nativeDeser
     JNI_FALSE
 }
 
-/// Check if a network request should be blocked.
+/// Check if a network request should be blocked using real HTTP method & resource type.
 #[no_mangle]
 pub extern "system" fn Java_com_provia_browser_adblock_AdblockNative_nativeShouldBlock(
     mut env: JNIEnv,
@@ -90,14 +93,16 @@ pub extern "system" fn Java_com_provia_browser_adblock_AdblockNative_nativeShoul
     url: JString,
     source_url: JString,
     request_type: JString,
+    method: JString,
 ) -> jboolean {
     let Some(u) = read_string(&mut env, &url) else {
         return JNI_FALSE;
     };
     let src = read_string(&mut env, &source_url).unwrap_or_default();
     let rtype = read_string(&mut env, &request_type).unwrap_or_else(|| "other".to_string());
+    let meth = read_string(&mut env, &method).unwrap_or_else(|| "GET".to_string());
 
-    let Ok(req) = Request::new(&u, &src, &rtype, "GET") else {
+    let Ok(req) = Request::new(&u, &src, &rtype, &meth) else {
         return JNI_FALSE;
     };
     let Ok(guard) = ENGINE.read() else {
@@ -131,11 +136,39 @@ pub extern "system" fn Java_com_provia_browser_adblock_AdblockNative_nativeGetCo
         return empty_jstring(&mut env);
     }
 
-    let css = format!(
-        "{} {{ display: none !important; }}",
-        resources.hide_selectors.into_iter().collect::<Vec<_>>().join(", ")
-    );
+    let joined = resources
+        .hide_selectors
+        .into_iter()
+        .take(MAX_HIDE_SELECTORS)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let css = format!("{joined} {{ display: none !important; }}");
+
     env.new_string(css)
+        .map(|s| s.into_raw())
+        .unwrap_or_else(|_| empty_jstring(&mut env))
+}
+
+/// Return uBO-style injected scriptlets (`##+js(...)`) for a page URL.
+#[no_mangle]
+pub extern "system" fn Java_com_provia_browser_adblock_AdblockNative_nativeGetCosmeticScript(
+    mut env: JNIEnv,
+    _class: JClass,
+    page_url: JString,
+) -> jstring {
+    let Some(url) = read_string(&mut env, &page_url) else {
+        return empty_jstring(&mut env);
+    };
+    let Ok(guard) = ENGINE.read() else {
+        return empty_jstring(&mut env);
+    };
+
+    let resources = guard.url_cosmetic_resources(&url);
+    if resources.injected_script.is_empty() {
+        return empty_jstring(&mut env);
+    }
+
+    env.new_string(resources.injected_script)
         .map(|s| s.into_raw())
         .unwrap_or_else(|_| empty_jstring(&mut env))
 }

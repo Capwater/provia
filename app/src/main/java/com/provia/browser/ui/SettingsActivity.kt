@@ -109,6 +109,7 @@ class SettingsActivity : AppCompatActivity() {
         binding.swAdblock.isChecked = app.prefs.adblockEnabled
         binding.swAdblock.setOnCheckedChangeListener { _, checked ->
             app.prefs.adblockEnabled = checked
+            app.adblock.syncCacheFromPrefs()
         }
 
         binding.rowFilters.setOnClickListener {

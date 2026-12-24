@@ -20,6 +20,12 @@ object AdblockNative {
     external fun nativeLoadRules(rulesText: String): Int
     external fun nativeSerialize(): ByteArray?
     external fun nativeDeserialize(data: ByteArray): Boolean
-    external fun nativeShouldBlock(url: String, sourceUrl: String, requestType: String): Boolean
+    external fun nativeShouldBlock(
+        url: String,
+        sourceUrl: String,
+        requestType: String,
+        method: String
+    ): Boolean
     external fun nativeGetCosmeticCss(pageUrl: String): String
+    external fun nativeGetCosmeticScript(pageUrl: String): String
 }

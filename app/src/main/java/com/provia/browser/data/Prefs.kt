@@ -133,6 +133,16 @@ class Prefs(context: Context) {
 
     private fun defaultSubscriptions(): List<FilterSubscription> = listOf(
         FilterSubscription(
+            name = "uBlock filters",
+            url = "https://ublockorigin.github.io/uAssets/filters/filters.txt",
+            enabled = true
+        ),
+        FilterSubscription(
+            name = "uBlock Privacy",
+            url = "https://ublockorigin.github.io/uAssets/filters/privacy.txt",
+            enabled = true
+        ),
+        FilterSubscription(
             name = "EasyList",
             url = "https://easylist.to/easylist/easylist.txt",
             enabled = true

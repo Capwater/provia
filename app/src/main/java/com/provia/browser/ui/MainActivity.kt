@@ -1,5 +1,8 @@
 package com.provia.browser.ui
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -9,11 +12,14 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
@@ -83,6 +89,28 @@ class MainActivity : AppCompatActivity() {
     private var customVideoView: View? = null
     private var customVideoCallback: WebChromeClient.CustomViewCallback? = null
 
+    // Performance caches & smooth progress animation state
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val defaultUserAgent: String by lazy { WebSettings.getDefaultUserAgent(this) }
+    private var lastAppliedFontScale: Int = -1
+    private var lastAppliedDesktopUa: Boolean = false
+    private var lastAppliedDarkMode: Boolean = false
+    private var cachedSnifferEnabled: Boolean = true
+    private var lastRefreshIconLoading: Boolean? = null
+    private var progressAnimator: ObjectAnimator? = null
+    private var blockedBadgePending = false
+    private val blockedBadgeRunnable = Runnable {
+        blockedBadgePending = false
+        if (!currentTab.isHome && app.prefs.adblockEnabled && !app.adblock.isWhitelisted(currentTab.url)) {
+            binding.tvBlockedCount.text = currentTab.blockedCount.get().toString()
+        }
+    }
+    private var sniffDotPending = false
+    private val sniffDotRunnable = Runnable {
+        sniffDotPending = false
+        updateSniffDot()
+    }
+
     private val currentTab: TabState
         get() = tabs[activeIndex.coerceIn(0, tabs.lastIndex)]
 
@@ -112,11 +140,21 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        cachedSnifferEnabled = app.prefs.snifferEnabled
+        app.adblock.syncCacheFromPrefs()
         EdgeToEdgeHelper.setFullscreen(this, binding.rootContainer, app.prefs.fullscreen)
-        tabs.forEach { tab ->
-            tab.webView?.let { wv -> applyWebViewSettings(wv) }
+
+        val fontScale = app.prefs.fontScale
+        val desktopUa = app.prefs.desktopUa
+        val darkMode = app.prefs.darkMode
+        if (fontScale != lastAppliedFontScale || desktopUa != lastAppliedDesktopUa || darkMode != lastAppliedDarkMode) {
+            tabs.forEach { tab ->
+                tab.webView?.let { wv -> applyWebViewSettings(wv) }
+            }
+            lastAppliedFontScale = fontScale
+            lastAppliedDesktopUa = desktopUa
+            lastAppliedDarkMode = darkMode
         }
-        loadShortcuts()
         refreshUi()
     }
 
@@ -127,6 +165,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        progressAnimator?.cancel()
+        mainHandler.removeCallbacks(blockedBadgeRunnable)
+        mainHandler.removeCallbacks(sniffDotRunnable)
         tabs.forEach { it.webView?.destroy() }
         uiScope.cancel()
     }
@@ -202,10 +243,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadShortcuts() {
-        shortcutItems.clear()
-        shortcutItems.addAll(app.db.getShortcuts())
-        shortcutItems.add(ShortcutEntry(id = -1L, title = "添加", url = "", sortOrder = Int.MAX_VALUE))
-        shortcutAdapter.notifyDataSetChanged()
+        uiScope.launch(Dispatchers.IO) {
+            val entries = app.db.getShortcuts()
+            runOnUiThread {
+                shortcutItems.clear()
+                shortcutItems.addAll(entries)
+                shortcutItems.add(ShortcutEntry(id = -1L, title = "添加", url = "", sortOrder = Int.MAX_VALUE))
+                shortcutAdapter.notifyDataSetChanged()
+            }
+        }
     }
 
     private fun showAddShortcutDialog() {
@@ -450,24 +496,26 @@ class MainActivity : AppCompatActivity() {
         val tab = currentTab
         tab.url = TabState.HOME_URL
         tab.title = "Provia 主页"
-        tab.blockedCount = 0
+        tab.blockedCount.set(0)
         tab.cosmeticCount = 0
+        tab.lastCosmeticUrl = ""
         tab.hasSslError = false
         tab.lastSslError = null
         tab.pendingSslHandler?.cancel()
         tab.pendingSslHandler = null
-        tab.sniffedList.clear()
+        tab.clearSniffed()
         refreshUi()
     }
 
     private fun loadUrlInCurrentTab(url: String) {
         val tab = currentTab
         tab.url = url
-        tab.blockedCount = 0
+        tab.blockedCount.set(0)
         tab.cosmeticCount = 0
+        tab.lastCosmeticUrl = ""
         tab.hasSslError = false
         tab.lastSslError = null
-        tab.sniffedList.clear()
+        tab.clearSniffed()
         val wv = ensureWebView(tab)
         attachActiveTab()
         wv.loadUrl(url)
@@ -511,11 +559,10 @@ class MainActivity : AppCompatActivity() {
         s.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         s.textZoom = app.prefs.fontScale
 
-        val defaultUa = WebSettings.getDefaultUserAgent(this)
         s.userAgentString = if (app.prefs.desktopUa) {
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         } else {
-            defaultUa.replace("; wv", "")
+            defaultUserAgent.replace("; wv", "")
         }
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
@@ -531,26 +578,23 @@ class MainActivity : AppCompatActivity() {
         applyWebViewSettings(wv)
 
         // Silent JS sniffer bridge (ONLY attached to web tabs; Home is pure native XML!)
+        // Cookie is fetched lazily only when the user actually taps Download.
         wv.addJavascriptInterface(
             SnifferBridge { candidateUrl, pageUrl ->
-                if (!app.prefs.snifferEnabled) return@SnifferBridge
+                if (!cachedSnifferEnabled) return@SnifferBridge
                 val ext = SnifferRules.detectExt(candidateUrl) ?: return@SnifferBridge
-                val ua = wv.settings.userAgentString.orEmpty()
-                val cookie = CookieManager.getInstance().getCookie(candidateUrl).orEmpty()
                 val added = tab.addSniffed(
                     SniffedMedia(
                         url = candidateUrl,
                         ext = ext,
                         source = "JS Hook",
                         referer = pageUrl,
-                        userAgent = ua,
-                        cookie = cookie
+                        userAgent = "",
+                        cookie = ""
                     )
                 )
-                if (added) {
-                    runOnUiThread {
-                        if (currentTab.id == tab.id) updateSniffDot()
-                    }
+                if (added && currentTab.id == tab.id) {
+                    scheduleSniffDotUpdate()
                 }
             },
             "__ProviaSniffer"
@@ -636,34 +680,30 @@ class MainActivity : AppCompatActivity() {
                 val reqUrl = request.url.toString()
                 val pageUrl = tab.url
 
-                // 1) adblock-rust network blocking
-                if (!request.isForMainFrame && app.prefs.adblockEnabled) {
+                // 1) adblock-rust network blocking (zero SharedPreferences reads on hot path)
+                if (!request.isForMainFrame) {
                     val rtype = inferRequestType(reqUrl, request)
-                    if (app.adblock.shouldBlock(reqUrl, pageUrl, rtype)) {
-                        tab.blockedCount++
-                        runOnUiThread {
-                            if (currentTab.id == tab.id) {
-                                binding.tvBlockedCount.text = tab.blockedCount.toString()
-                            }
+                    val method = request.method ?: "GET"
+                    if (app.adblock.shouldBlock(reqUrl, pageUrl, rtype, method)) {
+                        tab.blockedCount.incrementAndGet()
+                        if (currentTab.id == tab.id) {
+                            scheduleBlockedBadgeUpdate()
                         }
                         return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                     }
                 }
 
-                // 2) Silent background media sniffing (zero popups / zero overlays)
-                if (app.prefs.snifferEnabled) {
+                // 2) Silent background media sniffing (no Cookie IPC on hot path!)
+                if (cachedSnifferEnabled) {
                     val ext = SnifferRules.detectExt(reqUrl)
                     if (ext != null) {
                         val ref = request.requestHeaders["Referer"] ?: pageUrl
                         val ua = request.requestHeaders["User-Agent"] ?: ""
-                        val cookie = CookieManager.getInstance().getCookie(reqUrl).orEmpty()
                         val added = tab.addSniffed(
-                            SniffedMedia(reqUrl, ext, "网络层", ref, ua, cookie)
+                            SniffedMedia(reqUrl, ext, "网络层", ref, ua, "")
                         )
-                        if (added) {
-                            runOnUiThread {
-                                if (currentTab.id == tab.id) updateSniffDot()
-                            }
+                        if (added && currentTab.id == tab.id) {
+                            scheduleSniffDotUpdate()
                         }
                     }
                 }
@@ -673,39 +713,52 @@ class MainActivity : AppCompatActivity() {
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 tab.url = url
                 tab.isLoading = true
-                tab.blockedCount = 0
+                tab.progress = 5
+                tab.blockedCount.set(0)
                 tab.cosmeticCount = 0
+                tab.lastCosmeticUrl = ""
                 tab.hasSslError = false
                 tab.lastSslError = null
-                tab.sniffedList.clear()
+                tab.clearSniffed()
                 if (currentTab.id == tab.id) refreshUi()
             }
 
             override fun onPageFinished(view: WebView, url: String) {
                 tab.url = url
                 tab.isLoading = false
-                app.db.addHistory(tab.title, url)
+                tab.progress = 100
+                val histTitle = tab.title
+                app.appScope.launch {
+                    app.db.addHistory(histTitle, url)
+                }
 
                 // Inject JS hook fallback on older WebViews
                 if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
-                    app.prefs.snifferEnabled
+                    cachedSnifferEnabled
                 ) {
                     view.evaluateJavascript(SnifferRules.JS_HOOK_SCRIPT, null)
                 }
 
-                // Inject adblock-rust cosmetic CSS element-hiding rules
-                if (app.prefs.adblockEnabled) {
+                // Inject adblock-rust cosmetic CSS + uBO scriptlets once per URL inside rAF
+                if (app.prefs.adblockEnabled && tab.lastCosmeticUrl != url) {
+                    tab.lastCosmeticUrl = url
                     uiScope.launch(Dispatchers.IO) {
                         val css = app.adblock.getCosmeticCss(url)
-                        if (css.isNotBlank()) {
-                            val escaped = JSONObject.quote(css)
-                            val selectorCount = css.count { it == ',' } + 1
+                        val script = app.adblock.getCosmeticScript(url)
+                        if (css.isNotBlank() || script.isNotBlank()) {
+                            val selectorCount = if (css.isNotBlank()) css.count { it == ',' } + 1 else 0
                             tab.cosmeticCount = selectorCount
+                            val escapedCss = if (css.isNotBlank()) JSONObject.quote(css) else null
                             view.post {
-                                view.evaluateJavascript(
-                                    "(function(){var s=document.createElement('style');s.textContent=$escaped;document.documentElement.appendChild(s);})();",
-                                    null
-                                )
+                                if (escapedCss != null) {
+                                    view.evaluateJavascript(
+                                        "requestAnimationFrame(function(){var s=document.createElement('style');s.textContent=$escapedCss;(document.head||document.documentElement).appendChild(s);});",
+                                        null
+                                    )
+                                }
+                                if (script.isNotBlank()) {
+                                    view.evaluateJavascript(script, null)
+                                }
                             }
                         }
                     }
@@ -756,14 +809,37 @@ class MainActivity : AppCompatActivity() {
 
     private fun inferRequestType(url: String, req: WebResourceRequest): String {
         val accept = req.requestHeaders["Accept"]?.lowercase(Locale.US).orEmpty()
-        val path = runCatching { Uri.parse(url).path?.lowercase(Locale.US) }.getOrNull().orEmpty()
+        val lower = url.lowercase(Locale.US)
+        val qIdx = lower.indexOf('?')
+        val path = if (qIdx >= 0) lower.substring(0, qIdx) else lower
         return when {
-            path.endsWith(".js") || accept.contains("javascript") -> "script"
+            path.endsWith(".js") || path.endsWith(".mjs") || accept.contains("javascript") -> "script"
             path.endsWith(".css") || accept.contains("text/css") -> "stylesheet"
             path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".jpeg") ||
-                path.endsWith(".webp") || path.endsWith(".gif") || accept.contains("image/") -> "image"
+                path.endsWith(".webp") || path.endsWith(".gif") || path.endsWith(".svg") ||
+                path.endsWith(".ico") || path.endsWith(".avif") || accept.contains("image/") -> "image"
+            path.endsWith(".woff2") || path.endsWith(".woff") || path.endsWith(".ttf") ||
+                path.endsWith(".otf") || accept.contains("font/") -> "font"
+            path.endsWith(".mp4") || path.endsWith(".m3u8") || path.endsWith(".webm") ||
+                path.endsWith(".mp3") || path.endsWith(".m4a") || accept.contains("video/") ||
+                accept.contains("audio/") -> "media"
+            accept.contains("text/html") && !req.isForMainFrame -> "sub_frame"
             accept.contains("application/json") || accept.contains("xmlhttprequest") -> "xmlhttprequest"
             else -> "other"
+        }
+    }
+
+    private fun scheduleBlockedBadgeUpdate() {
+        if (!blockedBadgePending) {
+            blockedBadgePending = true
+            mainHandler.postDelayed(blockedBadgeRunnable, 150L)
+        }
+    }
+
+    private fun scheduleSniffDotUpdate() {
+        if (!sniffDotPending) {
+            sniffDotPending = true
+            mainHandler.postDelayed(sniffDotRunnable, 150L)
         }
     }
 
@@ -783,7 +859,7 @@ class MainActivity : AppCompatActivity() {
             binding.tvUrl.text = tab.url.removePrefix("https://").removePrefix("http://")
             binding.tvBlockedCount.text =
                 if (app.prefs.adblockEnabled && !app.adblock.isWhitelisted(tab.url)) {
-                    tab.blockedCount.toString()
+                    tab.blockedCount.get().toString()
                 } else "关"
             if (tab.hasSslError) {
                 binding.btnSslLock.setImageResource(R.drawable.ic_alert_triangle)
@@ -812,18 +888,68 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateSniffDot() {
         binding.sniffMenuDot.visibility =
-            if (!currentTab.isHome && currentTab.sniffedList.isNotEmpty()) View.VISIBLE else View.GONE
+            if (!currentTab.isHome && currentTab.sniffedCount() > 0) View.VISIBLE else View.GONE
     }
 
     private fun refreshProgress() {
         val tab = currentTab
-        if (tab.isLoading && !tab.isHome && !app.prefs.fullscreen) {
-            binding.pageProgress.visibility = View.VISIBLE
-            binding.pageProgress.progress = tab.progress
-            binding.btnRefresh.setImageResource(R.drawable.ic_close)
-        } else {
+        val showBar = !tab.isHome && !app.prefs.fullscreen
+        val loading = tab.isLoading && showBar
+
+        // Update refresh/stop icon ONLY when state actually transitions
+        if (lastRefreshIconLoading != tab.isLoading) {
+            lastRefreshIconLoading = tab.isLoading
+            binding.btnRefresh.setImageResource(
+                if (tab.isLoading) R.drawable.ic_close else R.drawable.ic_refresh
+            )
+        }
+
+        if (!showBar) {
+            progressAnimator?.cancel()
+            binding.pageProgress.animate().cancel()
             binding.pageProgress.visibility = View.GONE
-            binding.btnRefresh.setImageResource(R.drawable.ic_refresh)
+            return
+        }
+
+        val target = (tab.progress.coerceIn(0, 100)) * 10
+        if (loading) {
+            if (binding.pageProgress.visibility != View.VISIBLE) {
+                binding.pageProgress.alpha = 1f
+                binding.pageProgress.progress = 0
+                binding.pageProgress.visibility = View.VISIBLE
+            }
+            binding.pageProgress.animate().cancel()
+            binding.pageProgress.alpha = 1f
+            progressAnimator?.cancel()
+            val startVal = binding.pageProgress.progress
+            val endVal = if (target > startVal || tab.progress <= 10) target else startVal
+            progressAnimator = ObjectAnimator.ofInt(binding.pageProgress, "progress", startVal, endVal).apply {
+                duration = 200L
+                interpolator = DecelerateInterpolator()
+                start()
+            }
+        } else if (binding.pageProgress.visibility == View.VISIBLE) {
+            progressAnimator?.cancel()
+            progressAnimator = ObjectAnimator.ofInt(
+                binding.pageProgress, "progress", binding.pageProgress.progress, 1000
+            ).apply {
+                duration = 140L
+                interpolator = DecelerateInterpolator()
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        binding.pageProgress.animate()
+                            .alpha(0f)
+                            .setDuration(180L)
+                            .withEndAction {
+                                binding.pageProgress.visibility = View.GONE
+                                binding.pageProgress.alpha = 1f
+                                binding.pageProgress.progress = 0
+                            }
+                            .start()
+                    }
+                })
+                start()
+            }
         }
     }
 
@@ -841,8 +967,8 @@ class MainActivity : AppCompatActivity() {
             val onClick: () -> Unit
         )
 
-        val sniffCount = currentTab.sniffedList.size
-        val blockedCount = currentTab.blockedCount
+        val sniffCount = currentTab.sniffedCount()
+        val blockedCount = currentTab.blockedCount.get()
         val actions = listOf(
             MenuAction(R.drawable.ic_bookmark, "书签") {
                 startActivity(Intent(this, BookmarksActivity::class.java).putExtra("tab", "bm"))
@@ -984,7 +1110,7 @@ class MainActivity : AppCompatActivity() {
         val b = SheetSniffBinding.inflate(layoutInflater)
         dialog.setContentView(b.root)
 
-        val list = currentTab.sniffedList
+        val list = currentTab.snapshotSniffed()
         b.tvSniffTitle.text = "嗅探到的媒体资源 (${list.size})"
         b.tvSniffEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
         b.rvSniffItems.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
@@ -994,18 +1120,27 @@ class MainActivity : AppCompatActivity() {
             when (action) {
                 "copy" -> copyToClipboard("媒体直链", item.url)
                 "play" -> DownloadHelper.openExternalPlayer(this, item.url)
-                "download" -> DownloadHelper.handleDownload(
-                    activity = this,
-                    url = item.url,
-                    userAgent = item.userAgent,
-                    referer = item.referer,
-                    cookie = item.cookie,
-                    mimeType = item.mimeType
-                )
+                "download" -> {
+                    // Lazy cookie lookup only when user actually starts a download
+                    val cookie = item.cookie.ifBlank {
+                        runCatching { CookieManager.getInstance().getCookie(item.url) }.getOrNull().orEmpty()
+                    }
+                    val ua = item.userAgent.ifBlank {
+                        currentTab.webView?.settings?.userAgentString.orEmpty()
+                    }
+                    DownloadHelper.handleDownload(
+                        activity = this,
+                        url = item.url,
+                        userAgent = ua,
+                        referer = item.referer,
+                        cookie = cookie,
+                        mimeType = item.mimeType
+                    )
+                }
             }
         }
         b.btnSniffClear.setOnClickListener {
-            list.clear()
+            currentTab.clearSniffed()
             updateSniffDot()
             dialog.dismiss()
         }
@@ -1022,7 +1157,7 @@ class MainActivity : AppCompatActivity() {
         val tab = currentTab
         val host = runCatching { Uri.parse(tab.url).host }.getOrNull().orEmpty()
         b.tvAdHost.text = if (host.isNotBlank()) "广告拦截 · $host" else "广告拦截"
-        b.tvStatBlocked.text = tab.blockedCount.toString()
+        b.tvStatBlocked.text = tab.blockedCount.get().toString()
         b.tvStatCosmetic.text = tab.cosmeticCount.toString()
         b.tvStatRules.text = formatCount(app.adblock.ruleCount)
         b.tvAdEngineNote.text = app.adblock.lastStatus
