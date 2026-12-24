@@ -1,9 +1,10 @@
 package com.provia.browser.ui
 
 import android.app.DownloadManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -12,7 +13,9 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.provia.browser.ProviaApp
+import com.provia.browser.data.DownloadRecord
 import com.provia.browser.databinding.ActivityListPageBinding
 import com.provia.browser.databinding.ItemSimpleRowBinding
 import java.text.SimpleDateFormat
@@ -36,8 +39,15 @@ class DownloadsActivity : AppCompatActivity() {
         binding.btnPageAction.visibility = View.VISIBLE
         binding.btnPageAction.text = "清空"
         binding.btnPageAction.setOnClickListener {
-            app.db.clearDownloads()
-            reload()
+            MaterialAlertDialogBuilder(this)
+                .setTitle("清空下载记录")
+                .setMessage("确定清空列表中的全部记录吗？（不会删除手机里已下载的文件）")
+                .setPositiveButton("清空") { _, _ ->
+                    app.db.clearDownloads()
+                    reload()
+                }
+                .setNegativeButton("取消", null)
+                .show()
         }
 
         binding.rvPageList.layoutManager = LinearLayoutManager(this)
@@ -62,23 +72,56 @@ class DownloadsActivity : AppCompatActivity() {
                 holder.b.tvRowBadge.text = "↓"
                 holder.b.tvRowTitle.text = rec.title
                 holder.b.tvRowSub.text = "$statusText · ${dateFmt.format(Date(rec.createdAt))}"
-                holder.b.root.setOnClickListener {
-                    runCatching {
-                        val uri = dm.getUriForDownloadedFile(rec.dmId)
-                        if (uri != null) {
-                            startActivity(Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(uri, dm.getMimeTypeForDownloadedFile(rec.dmId) ?: "*/*")
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            })
-                        } else {
-                            startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
-                        }
-                    }.onFailure {
-                        Toast.makeText(this@DownloadsActivity, "无法打开文件", Toast.LENGTH_SHORT).show()
-                    }
+                holder.b.root.setOnClickListener { openRecord(dm, rec) }
+                holder.b.root.setOnLongClickListener {
+                    showRecordMenu(dm, rec)
+                    true
                 }
             }
         }
+    }
+
+    private fun openRecord(dm: DownloadManager, rec: DownloadRecord) {
+        runCatching {
+            val uri = dm.getUriForDownloadedFile(rec.dmId)
+            if (uri != null) {
+                startActivity(Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, dm.getMimeTypeForDownloadedFile(rec.dmId) ?: "*/*")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                })
+            } else {
+                startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
+            }
+        }.onFailure {
+            Toast.makeText(this, "无法打开文件", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showRecordMenu(dm: DownloadManager, rec: DownloadRecord) {
+        val options = arrayOf("打开文件", "复制下载链接", "仅删除记录", "删除记录并移除文件")
+        MaterialAlertDialogBuilder(this)
+            .setTitle(rec.title)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> openRecord(dm, rec)
+                    1 -> {
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("下载链接", rec.url))
+                        Toast.makeText(this, "已复制下载链接", Toast.LENGTH_SHORT).show()
+                    }
+                    2 -> {
+                        app.db.deleteDownload(rec.id)
+                        reload()
+                    }
+                    3 -> {
+                        runCatching { dm.remove(rec.dmId) }
+                        app.db.deleteDownload(rec.id)
+                        reload()
+                        Toast.makeText(this, "已删除记录与文件", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .show()
     }
 
     private fun queryStatus(dm: DownloadManager, dmId: Long): String {

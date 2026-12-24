@@ -205,6 +205,10 @@ class ProviaDb(context: Context) : SQLiteOpenHelper(context, "provia.db", null, 
         return list
     }
 
+    fun deleteDownload(id: Long) {
+        writableDatabase.delete("downloads", "id = ?", arrayOf(id.toString()))
+    }
+
     fun clearDownloads() {
         writableDatabase.delete("downloads", null, null)
     }
