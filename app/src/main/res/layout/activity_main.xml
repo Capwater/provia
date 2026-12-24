@@ -139,14 +139,13 @@
                 android:paddingHorizontal="24dp"
                 android:paddingBottom="40dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                <ImageView
+                    android:layout_width="184dp"
+                    android:layout_height="38dp"
                     android:layout_marginBottom="30dp"
-                    android:letterSpacing="0.28"
-                    android:text="@string/brand_wordmark"
-                    android:textColor="@color/pv_text"
-                    android:textSize="30sp" />
+                    android:contentDescription="@string/brand_wordmark"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_provia_wordmark" />
 
                 <LinearLayout
                     android:id="@+id/homeSearchBox"

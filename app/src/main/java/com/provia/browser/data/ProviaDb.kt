@@ -13,7 +13,7 @@ data class HistoryEntry(val id: Long, val title: String, val url: String, val vi
 data class ShortcutEntry(val id: Long, val title: String, val url: String, val sortOrder: Int)
 data class DownloadRecord(val id: Long, val title: String, val url: String, val dmId: Long, val createdAt: Long)
 
-class ProviaDb(context: Context) : SQLiteOpenHelper(context, "provia.db", null, 1) {
+class ProviaDb(context: Context) : SQLiteOpenHelper(context, "provia.db", null, 2) {
 
     private val historyInsertCount = AtomicInteger(0)
 
@@ -57,30 +57,24 @@ class ProviaDb(context: Context) : SQLiteOpenHelper(context, "provia.db", null, 
                 created_at INTEGER NOT NULL
             )"""
         )
-        seedDefaultShortcuts(db)
     }
 
-    private fun seedDefaultShortcuts(db: SQLiteDatabase) {
-        val defaults = listOf(
-            "GitHub" to "https://github.com",
-            "B站" to "https://m.bilibili.com",
-            "V2EX" to "https://www.v2ex.com",
-            "知乎" to "https://www.zhihu.com",
-            "酷安" to "https://www.coolapk.com",
-            "豆瓣" to "https://m.douban.com",
-            "必应" to "https://www.bing.com"
-        )
-        defaults.forEachIndexed { idx, (title, url) ->
-            val cv = ContentValues().apply {
-                put("title", title)
-                put("url", url)
-                put("sort_order", idx)
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            val legacyDefaults = listOf(
+                "GitHub" to "https://github.com",
+                "B站" to "https://m.bilibili.com",
+                "V2EX" to "https://www.v2ex.com",
+                "知乎" to "https://www.zhihu.com",
+                "酷安" to "https://www.coolapk.com",
+                "豆瓣" to "https://m.douban.com",
+                "必应" to "https://www.bing.com"
+            )
+            legacyDefaults.forEach { (title, url) ->
+                db.delete("shortcuts", "title = ? AND url = ?", arrayOf(title, url))
             }
-            db.insert("shortcuts", null, cv)
         }
     }
-
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
 
     // --- Bookmarks ---
     fun addBookmark(title: String, url: String) {
