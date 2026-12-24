@@ -1,7 +1,6 @@
 use std::sync::RwLock;
 
 use adblock::engine::Engine;
-use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
 use jni::objects::{JByteArray, JClass, JString};
 use jni::sys::{jboolean, jbyteArray, jint, jstring, JNI_FALSE, JNI_TRUE};
@@ -15,11 +14,13 @@ fn read_string(env: &mut JNIEnv, s: &JString) -> Option<String> {
 }
 
 fn empty_jstring(env: &mut JNIEnv) -> jstring {
-    env.new_string("").map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+    env.new_string("")
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
 }
 
-/// Compile filter lists (separated by newlines) into the active engine.
-/// Returns the number of accepted rules (approximate non-empty lines parsed).
+/// Compile filter lists (newline-separated ABP/uBO rules) into the active engine.
+/// Returns the approximate number of non-comment rules loaded.
 #[no_mangle]
 pub extern "system" fn Java_com_provia_browser_adblock_AdblockNative_nativeLoadRules(
     mut env: JNIEnv,
@@ -30,18 +31,13 @@ pub extern "system" fn Java_com_provia_browser_adblock_AdblockNative_nativeLoadR
         return 0;
     };
 
-    let lines: Vec<String> = text
+    let count = text
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('!'))
-        .map(ToOwned::to_owned)
-        .collect();
-    let count = lines.len() as jint;
+        .count() as jint;
 
-    let mut filter_set = FilterSet::new(true);
-    filter_set.add_filters(&lines, ParseOptions::default());
-    let engine = Engine::from_filter_set(filter_set, true);
-
+    let engine = Engine::new_with_list_text(text);
     if let Ok(mut guard) = ENGINE.write() {
         *guard = engine;
         count
@@ -50,7 +46,7 @@ pub extern "system" fn Java_com_provia_browser_adblock_AdblockNative_nativeLoadR
     }
 }
 
-/// Serialize the compiled engine to binary bytes for fast cold-start caching.
+/// Serialize the compiled engine to FlatBuffers binary bytes for fast cold-start caching.
 #[no_mangle]
 pub extern "system" fn Java_com_provia_browser_adblock_AdblockNative_nativeSerialize(
     env: JNIEnv,
@@ -101,7 +97,7 @@ pub extern "system" fn Java_com_provia_browser_adblock_AdblockNative_nativeShoul
     let src = read_string(&mut env, &source_url).unwrap_or_default();
     let rtype = read_string(&mut env, &request_type).unwrap_or_else(|| "other".to_string());
 
-    let Ok(req) = Request::new(&u, &src, &rtype) else {
+    let Ok(req) = Request::new(&u, &src, &rtype, "GET") else {
         return JNI_FALSE;
     };
     let Ok(guard) = ENGINE.read() else {
@@ -109,7 +105,7 @@ pub extern "system" fn Java_com_provia_browser_adblock_AdblockNative_nativeShoul
     };
 
     let result = guard.check_network_request(&req);
-    if result.matched && result.exception.is_none() {
+    if result.filter.is_some() && result.exception.is_none() {
         JNI_TRUE
     } else {
         JNI_FALSE
