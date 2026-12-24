@@ -8,7 +8,7 @@ name = "adblock_jni"
 crate-type = ["cdylib"]
 
 [dependencies]
-adblock = { version = "0.9", default-features = false, features = ["embedded-domain-resolver"] }
+adblock = { version = "0.13", default-features = false, features = ["embedded-domain-resolver"] }
 jni = "0.21"
 once_cell = "1.20"
 
