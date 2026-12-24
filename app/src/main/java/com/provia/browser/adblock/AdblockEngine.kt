@@ -228,7 +228,7 @@ class AdblockEngine(
     }.getOrNull()
 
     companion object {
-        private const val BUILTIN_MINIMAL_RULES = """
+        private val BUILTIN_MINIMAL_RULES = """
 ! Provia builtin baseline (uBlock Origin / ABP syntax)
 ||doubleclick.net^
 ||googlesyndication.com^
@@ -237,7 +237,7 @@ class AdblockEngine(
 ||hm.baidu.com^
 ||pos.baidu.com^
 ||cpro.baidu.com^
-||zz.bdstatic.com^$third-party
+||zz.bdstatic.com^${'$'}third-party
 ##.ad-banner
 ##.ads-box
 ##div[id^="google_ads"]
