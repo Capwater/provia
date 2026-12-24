@@ -11,8 +11,9 @@ android {
         applicationId = "com.provia.browser"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        val ciBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+        versionCode = ciBuildNumber ?: 1
+        versionName = if (ciBuildNumber != null) "0.1.$ciBuildNumber" else "0.1.0"
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -83,7 +84,8 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
-    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.webkit:webkit:1.14.0")
+    implementation("androidx.credentials:credentials:1.5.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

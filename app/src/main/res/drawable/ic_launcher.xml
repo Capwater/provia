@@ -8,68 +8,68 @@
         android:fillColor="#FFFFFFFF"
         android:pathData="M24,14h60a10,10 0,0 1,10 10v60a10,10 0,0 1,-10 10H24a10,10 0,0 1,-10 -10V24a10,10 0,0 1,10 -10z" />
     <group
-        android:scaleX="0.12877"
-        android:scaleY="0.12877"
-        android:translateX="22"
-        android:translateY="47.56">
+        android:scaleX="0.11268"
+        android:scaleY="0.11268"
+        android:translateX="26"
+        android:translateY="48.37">
         <path
             android:fillColor="#00000000"
-            android:pathData="M6.75,93.25 V6.75 H38 A23.8,23.8 0 0,1 38,54.35 H6.75"
-            android:strokeWidth="13.5"
+            android:pathData="M7.25,92.75 V7.25 H38 A23.5,23.5 0 0,1 38,54.25 H7.25"
+            android:strokeWidth="14.5"
             android:strokeColor="#191C22"
             android:strokeLineCap="round"
             android:strokeLineJoin="round" />
         <path
             android:fillColor="#00000000"
-            android:pathData="M90.75,93.25 V6.75 H122 A23.8,23.8 0 0,1 122,54.35 H90.75"
-            android:strokeWidth="13.5"
+            android:pathData="M91.25,92.75 V7.25 H122 A23.5,23.5 0 0,1 122,54.25 H91.25"
+            android:strokeWidth="14.5"
             android:strokeColor="#191C22"
             android:strokeLineCap="round"
             android:strokeLineJoin="round" />
         <path
             android:fillColor="#00000000"
-            android:pathData="M122,54.35 L146,93.25"
-            android:strokeWidth="13.5"
+            android:pathData="M122,54.25 L146,92.75"
+            android:strokeWidth="14.5"
             android:strokeColor="#191C22"
             android:strokeLineCap="round"
             android:strokeLineJoin="round" />
         <path
             android:fillColor="#00000000"
-            android:pathData="M216,6.75 A39.25,39.25 0 0,1 255.25,46 V54 A39.25,39.25 0 0,1 216,93.25 A39.25,39.25 0 0,1 176.75,54 V46 A39.25,39.25 0 0,1 216,6.75 Z"
-            android:strokeWidth="13.5"
+            android:pathData="M216,7.25 A38.75,38.75 0 0,1 254.75,46 V54 A38.75,38.75 0 0,1 216,92.75 A38.75,38.75 0 0,1 177.25,54 V46 A38.75,38.75 0 0,1 216,7.25 Z"
+            android:strokeWidth="14.5"
             android:strokeColor="#191C22"
             android:strokeLineCap="round"
             android:strokeLineJoin="round" />
         <path
             android:fillColor="#00000000"
-            android:pathData="M284.75,6.75 L319,93.25 L353.25,6.75"
-            android:strokeWidth="13.5"
+            android:pathData="M285.25,7.25 L319,92.75 L352.75,7.25"
+            android:strokeWidth="14.5"
             android:strokeColor="#191C22"
             android:strokeLineCap="round"
             android:strokeLineJoin="round" />
         <path
             android:fillColor="#00000000"
-            android:pathData="M387.5,38.5 L387.5,93.25"
-            android:strokeWidth="13.5"
+            android:pathData="M387.5,39 L387.5,92.75"
+            android:strokeWidth="14.5"
             android:strokeColor="#191C22"
             android:strokeLineCap="round"
             android:strokeLineJoin="round" />
         <path
             android:fillColor="#00000000"
-            android:pathData="M421.75,93.25 L456,6.75 L490.25,93.25"
-            android:strokeWidth="13.5"
+            android:pathData="M422.25,92.75 L456,7.25 L489.75,92.75"
+            android:strokeWidth="14.5"
             android:strokeColor="#191C22"
             android:strokeLineCap="round"
             android:strokeLineJoin="round" />
         <path
             android:fillColor="#00000000"
-            android:pathData="M434.5,66 L477.5,66"
-            android:strokeWidth="12.5"
+            android:pathData="M435,66 L477,66"
+            android:strokeWidth="13.5"
             android:strokeColor="#191C22"
             android:strokeLineCap="round"
             android:strokeLineJoin="round" />
         <path
             android:fillColor="#10B981"
-            android:pathData="M378,9.5 A9.5,9.5 0 1,0 397,9.5 A9.5,9.5 0 1,0 378,9.5 Z" />
+            android:pathData="M377.75,9.75 A9.75,9.75 0 1,0 397.25,9.75 A9.75,9.75 0 1,0 377.75,9.75 Z" />
     </group>
 </vector>

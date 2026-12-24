@@ -54,6 +54,10 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("ssl_error_warn", true)
         set(value) = sp.edit().putBoolean("ssl_error_warn", value).apply()
 
+    var webAuthnEnabled: Boolean
+        get() = sp.getBoolean("webauthn_enabled", true)
+        set(value) = sp.edit().putBoolean("webauthn_enabled", value).apply()
+
     var clearOnExit: Boolean
         get() = sp.getBoolean("clear_on_exit", false)
         set(value) = sp.edit().putBoolean("clear_on_exit", value).apply()
@@ -125,6 +129,7 @@ class Prefs(context: Context) {
         .put("desktopUa", desktopUa)
         .put("adblockEnabled", adblockEnabled)
         .put("sslErrorWarn", sslErrorWarn)
+        .put("webAuthnEnabled", webAuthnEnabled)
         .put("clearOnExit", clearOnExit)
         .put("snifferEnabled", snifferEnabled)
         .put("customRules", customRules)

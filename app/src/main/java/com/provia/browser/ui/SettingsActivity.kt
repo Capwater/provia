@@ -1,12 +1,19 @@
 package com.provia.browser.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.webkit.WebViewFeature
+import java.security.MessageDigest
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.provia.browser.BuildConfig
 import com.provia.browser.ProviaApp
@@ -121,6 +128,16 @@ class SettingsActivity : AppCompatActivity() {
             app.prefs.sslErrorWarn = checked
         }
 
+        binding.swWebAuthn.isChecked = app.prefs.webAuthnEnabled
+        binding.swWebAuthn.setOnCheckedChangeListener { _, checked ->
+            app.prefs.webAuthnEnabled = checked
+            updateWebAuthnStatus()
+        }
+        binding.rowWebAuthnInfo.setOnClickListener {
+            showWebAuthnSignatureDialog()
+        }
+        updateWebAuthnStatus()
+
         binding.swClearOnExit.isChecked = app.prefs.clearOnExit
         binding.swClearOnExit.setOnCheckedChangeListener { _, checked ->
             app.prefs.clearOnExit = checked
@@ -149,4 +166,43 @@ class SettingsActivity : AppCompatActivity() {
         binding.tvFontScale.text = "$pct%"
         binding.tvFontPreview.textSize = 12f * (pct / 100f)
     }
+
+    private fun updateWebAuthnStatus() {
+        val sdkOk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        val webViewOk = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)
+        binding.tvWebAuthnSub.text = when {
+            !sdkOk -> "当前系统低于 Android 14，不支持 Credential Manager"
+            !webViewOk -> "当前系统 WebView 不支持 WebAuthn（请更新 WebView）"
+            !app.prefs.webAuthnEnabled -> "已关闭（点击查看包名与签名 SHA-256）"
+            else -> "已启用 · 点击查看签名 SHA-256（供 KeePassDX 信任）"
+        }
+    }
+
+    private fun showWebAuthnSignatureDialog() {
+        val sha256 = getAppCertSha256() ?: "读取失败"
+        val msg = "包名：${packageName}\n\n签名 SHA-256：\n$sha256\n\n提示：在 KeePassDX → 设置 → 表单填充 → 通行密钥设置 → 特权应用 中信任本应用即可使用。"
+        MaterialAlertDialogBuilder(this)
+            .setTitle("通行密钥（KeePassDX）信息")
+            .setMessage(msg)
+            .setPositiveButton("复制 SHA-256") { _, _ ->
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("SHA-256", sha256))
+                Toast.makeText(this, "已复制 SHA-256", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getAppCertSha256(): String? = runCatching {
+        val certBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val pi = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            pi.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+        } else {
+            val pi = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+            pi.signatures?.firstOrNull()?.toByteArray()
+        } ?: return null
+        val digest = MessageDigest.getInstance("SHA-256").digest(certBytes)
+        digest.joinToString(":") { "%02X".format(it) }
+    }.getOrNull()
 }

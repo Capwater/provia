@@ -11,6 +11,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -95,6 +96,7 @@ class MainActivity : AppCompatActivity() {
     private var lastAppliedFontScale: Int = -1
     private var lastAppliedDesktopUa: Boolean = false
     private var lastAppliedDarkMode: Boolean = false
+    private var lastAppliedWebAuthn: Boolean? = null
     private var cachedSnifferEnabled: Boolean = true
     private var lastRefreshIconLoading: Boolean? = null
     private var progressAnimator: ObjectAnimator? = null
@@ -147,13 +149,20 @@ class MainActivity : AppCompatActivity() {
         val fontScale = app.prefs.fontScale
         val desktopUa = app.prefs.desktopUa
         val darkMode = app.prefs.darkMode
-        if (fontScale != lastAppliedFontScale || desktopUa != lastAppliedDesktopUa || darkMode != lastAppliedDarkMode) {
+        val webAuthn = app.prefs.webAuthnEnabled
+        if (
+            fontScale != lastAppliedFontScale ||
+            desktopUa != lastAppliedDesktopUa ||
+            darkMode != lastAppliedDarkMode ||
+            webAuthn != lastAppliedWebAuthn
+        ) {
             tabs.forEach { tab ->
                 tab.webView?.let { wv -> applyWebViewSettings(wv) }
             }
             lastAppliedFontScale = fontScale
             lastAppliedDesktopUa = desktopUa
             lastAppliedDarkMode = darkMode
+            lastAppliedWebAuthn = webAuthn
         }
         refreshUi()
     }
@@ -567,6 +576,21 @@ class MainActivity : AppCompatActivity() {
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(s, app.prefs.darkMode)
+        }
+
+        // Local WebAuthn / Passkey bridge (Android 14+ Credential Manager, e.g. KeePassDX)
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)
+        ) {
+            runCatching {
+                val mode = if (app.prefs.webAuthnEnabled) {
+                    WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER
+                } else {
+                    WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_NONE
+                }
+                WebSettingsCompat.setWebAuthenticationSupport(s, mode)
+            }
         }
     }
 
