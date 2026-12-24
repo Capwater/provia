@@ -801,12 +801,10 @@ class MainActivity : AppCompatActivity() {
 
         val count = tabs.size
         binding.tvTabCount.text = if (count > 99) "∞" else count.toString()
-        binding.tvTabCount.textSize = if (count >= 10) 9f else 10.5f
+        binding.tvTabCount.textSize = if (count >= 10) 8f else 9.5f
 
-        val canBack = !onHome
-        val canFwd = !onHome && tab.webView?.canGoForward() == true
-        binding.btnBack.alpha = if (canBack) 1f else 0.3f
-        binding.btnForward.alpha = if (canFwd) 1f else 0.3f
+        binding.btnBack.alpha = 1f
+        binding.btnForward.alpha = 1f
 
         updateSniffDot()
         refreshProgress()

@@ -11,11 +11,11 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- Ultra-slim 40dp Top URL Bar (hidden on Home or Fullscreen) -->
+        <!-- Comfortable 48dp Top URL Bar (hidden on Home or Fullscreen) -->
         <FrameLayout
             android:id="@+id/urlBarContainer"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="48dp"
             android:background="@color/pv_bg"
             android:visibility="gone">
 
@@ -24,25 +24,25 @@
                 android:layout_height="match_parent"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="6dp">
+                android:paddingHorizontal="8dp">
 
                 <LinearLayout
                     android:layout_width="0dp"
-                    android:layout_height="30dp"
+                    android:layout_height="36dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_pill_surface"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="5dp">
+                    android:paddingStart="6dp"
+                    android:paddingEnd="7dp">
 
                     <ImageButton
                         android:id="@+id/btnSslLock"
-                        android:layout_width="26dp"
-                        android:layout_height="26dp"
+                        android:layout_width="30dp"
+                        android:layout_height="30dp"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="SSL 证书"
-                        android:padding="5dp"
+                        android:padding="6dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_lock"
                         app:tint="@color/pv_ok" />
@@ -55,22 +55,22 @@
                         android:ellipsize="end"
                         android:gravity="center_vertical"
                         android:maxLines="1"
-                        android:paddingHorizontal="4dp"
+                        android:paddingHorizontal="5dp"
                         android:textColor="@color/pv_text"
-                        android:textSize="13sp" />
+                        android:textSize="14sp" />
 
                     <LinearLayout
                         android:id="@+id/btnAdShield"
                         android:layout_width="wrap_content"
-                        android:layout_height="21dp"
+                        android:layout_height="24dp"
                         android:background="@drawable/bg_pill_accent"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingHorizontal="6dp">
+                        android:paddingHorizontal="7dp">
 
                         <ImageView
-                            android:layout_width="12dp"
-                            android:layout_height="12dp"
+                            android:layout_width="14dp"
+                            android:layout_height="14dp"
                             android:src="@drawable/ic_shield_check"
                             app:tint="@color/pv_accent" />
 
@@ -78,23 +78,23 @@
                             android:id="@+id/tvBlockedCount"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="2dp"
+                            android:layout_marginStart="3dp"
                             android:fontFeatureSettings="tnum"
                             android:text="0"
                             android:textColor="@color/pv_accent"
-                            android:textSize="10.5sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
 
                 <ImageButton
                     android:id="@+id/btnRefresh"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:layout_marginStart="2dp"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="3dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="刷新"
-                    android:padding="6dp"
+                    android:padding="7dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_refresh"
                     app:tint="@color/pv_text" />
@@ -198,11 +198,11 @@
                 android:visibility="gone" />
         </FrameLayout>
 
-        <!-- Ultra-slim 40dp Bottom 5-Key Toolbar -->
+        <!-- Comfortable 48dp Bottom 5-Key Toolbar -->
         <LinearLayout
             android:id="@+id/bottomBar"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="48dp"
             android:background="@color/pv_bg"
             android:orientation="vertical">
 
@@ -224,7 +224,7 @@
                     android:layout_weight="1"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="后退"
-                    android:padding="10dp"
+                    android:padding="13dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_chevron_left"
                     app:tint="@color/pv_text" />
@@ -236,7 +236,7 @@
                     android:layout_weight="1"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="前进"
-                    android:padding="10dp"
+                    android:padding="13dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_chevron_right"
                     app:tint="@color/pv_text" />
@@ -248,7 +248,7 @@
                     android:layout_weight="1"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="主页"
-                    android:padding="10dp"
+                    android:padding="13dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_home"
                     app:tint="@color/pv_text" />
@@ -263,8 +263,8 @@
 
                     <TextView
                         android:id="@+id/tvTabCount"
-                        android:layout_width="19dp"
-                        android:layout_height="19dp"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
                         android:layout_gravity="center"
                         android:background="@drawable/bg_tab_count"
                         android:fontFeatureSettings="tnum"
@@ -272,7 +272,7 @@
                         android:includeFontPadding="false"
                         android:text="1"
                         android:textColor="@color/pv_text"
-                        android:textSize="10.5sp"
+                        android:textSize="9.5sp"
                         android:textStyle="bold" />
                 </FrameLayout>
 
@@ -285,8 +285,8 @@
                     android:contentDescription="菜单">
 
                     <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_menu"
                         app:tint="@color/pv_text" />
@@ -297,8 +297,8 @@
                         android:layout_width="6dp"
                         android:layout_height="6dp"
                         android:layout_gravity="center"
-                        android:layout_marginStart="9dp"
-                        android:layout_marginBottom="7dp"
+                        android:layout_marginStart="10dp"
+                        android:layout_marginBottom="8dp"
                         android:background="@drawable/bg_dot_accent"
                         android:visibility="gone" />
                 </FrameLayout>
