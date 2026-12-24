@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="pv_bg">#12151C</color>
+    <color name="pv_surface">#1B2029</color>
+    <color name="pv_surface_2">#252B37</color>
+    <color name="pv_text">#F0F2F5</color>
+    <color name="pv_muted">#8B93A5</color>
+    <color name="pv_border">#232936</color>
+    <color name="pv_accent">#2DD4BF</color>
+    <color name="pv_accent_soft">#262DD4BF</color>
+    <color name="pv_ok">#4ADE80</color>
+    <color name="pv_ok_soft">#244ADE80</color>
+    <color name="pv_danger">#F87171</color>
+    <color name="pv_danger_soft">#26F87171</color>
+    <color name="pv_white">#FFFFFF</color>
+</resources>

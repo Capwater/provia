@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Provia" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/pv_accent</item>
+        <item name="colorSecondary">@color/pv_accent</item>
+        <item name="colorOnPrimary">@color/pv_white</item>
+        <item name="colorSurface">@color/pv_bg</item>
+        <item name="colorOnSurface">@color/pv_text</item>
+        <item name="colorControlNormal">@color/pv_text</item>
+        <item name="android:windowBackground">@color/pv_bg</item>
+        <item name="android:colorBackground">@color/pv_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="bottomSheetDialogTheme">@style/Theme.Provia.BottomSheet</item>
+    </style>
+
+    <style name="Theme.Provia.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.Provia.BottomSheet</item>
+    </style>
+
+    <style name="Widget.Provia.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@color/pv_bg</item>
+        <item name="shapeAppearanceOverlay">@style/Shape.Provia.TopRounded</item>
+    </style>
+
+    <style name="Shape.Provia.TopRounded" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">16dp</item>
+        <item name="cornerSizeTopRight">16dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+</resources>

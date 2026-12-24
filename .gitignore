@@ -1,0 +1,18 @@
+# Gradle / Android
+.gradle/
+build/
+app/build/
+app/src/main/jniLibs/
+local.properties
+*.keystore
+*.jks
+*.apk
+*.aab
+
+# Rust
+rust-adblock/target/
+
+# IDE
+.idea/
+*.iml
+.DS_Store

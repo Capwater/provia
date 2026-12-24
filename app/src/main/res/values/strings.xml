@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Provia</string>
+    <string name="brand_wordmark">PROVIA</string>
+    <string name="search_hint">搜索或输入网址</string>
+    <string name="cancel">取消</string>
+    <string name="close">关闭</string>
+    <string name="settings">设置</string>
+    <string name="exit">退出</string>
+    <string name="clear_all">清空</string>
+    <string name="new_tab">＋ 新建</string>
+    <string name="exit_fullscreen">退出全屏</string>
+</resources>
